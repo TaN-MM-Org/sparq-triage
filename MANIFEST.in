@@ -1,3 +1,5 @@
 # Ship the worked tutorials with the source distribution, so that
 # tests/test_tutorials.py runs (instead of skipping) from an unpacked sdist.
 graft examples
+# the documentation pages (since the README was split into docs/)
+graft docs
