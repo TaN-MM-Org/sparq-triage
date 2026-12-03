@@ -64,7 +64,7 @@ def _independent_profile(h, T, r_hat, cfg, prior_sd):
     (None, 0.06698087194684033, 0.1815332396141158)])
 def test_profile_interval_ends_sit_at_the_chi_square_quantile(
         prior_sd, old_lo, old_hi):
-    """README example 3. Up to 0.11.0 the nuisance parameters were not
+    """docs example 3. Up to 0.11.0 the nuisance parameters were not
     fully minimized (tau2 hardly moved from its start), the deviance was
     taken from the smallest grid value and the ends were interpolated
     linearly: the ends returned then were [0.0839, 0.1261] with the 1 %

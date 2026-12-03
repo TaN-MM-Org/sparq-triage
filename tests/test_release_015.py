@@ -269,7 +269,7 @@ def test_fit_model_interval_agrees_with_profile_likelihood_ci():
 
 
 def test_fit_model_interval_ends_by_an_independent_profile():
-    """Coherently driven emitter (README example 10): at both ends of the
+    """Coherently driven emitter (docs example 10): at both ends of the
     95 % interval of the coherent model, an independent Nelder-Mead
     minimization over the other parameters of the Poisson deviance (built
     from `g2_model`, with the prior term) is the chi-square quantile 3.84
@@ -351,7 +351,7 @@ def test_fit_model_reaches_its_best_fit():
     an independent Nelder-Mead minimization of the deviance (built from
     `g2_model`) finds the best fit at 0.1733, as `profile_likelihood_ci`
     does. Now the fit is within 2e-4 of it and its deviance within 1e-3.
-    The coherent fit of README example 10 is unchanged (g2(0) 0.1097 to
+    The coherent fit of docs example 10 is unchanged (g2(0) 0.1097 to
     1e-4, deviance 200.48 to 0.01). (Its three-level fit, which the
     p-value rejects, is a local search among several minima, and where it
     stops still depends on the SciPy version: deviance 345.74 with SciPy

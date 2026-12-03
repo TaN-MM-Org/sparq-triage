@@ -89,7 +89,7 @@ def test_blur_equals_the_0150_code_bit_for_bit():
      0.12429891160687276)])
 def test_profile_interval_equals_the_0150_result(prior, g_old, lo_old,
                                                  hi_old):
-    """README example 3. From 0.16.0 the flat-level scale c0 is set to
+    """docs example 3. From 0.16.0 the flat-level scale c0 is set to
     its best value for each shape (a closed form) instead of being
     searched, and the search gets the gradient; the result is the same
     as with the 0.15.0 code (the numbers here) to within the 1e-4
@@ -408,7 +408,7 @@ def test_monte_carlo_stationarity_at_small_counts():
 
 
 def test_monte_carlo_agrees_with_chi_square_at_many_counts():
-    """README example 19's steady series (20 s snapshots): the p-values
+    """docs example 19's steady series (20 s snapshots): the p-values
     by simulation (4000 series) agree with those of the chi-square law
     within 0.02 (measured 0.0036 at most)."""
     cfg = HBTConfig()
