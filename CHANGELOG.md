@@ -1,5 +1,46 @@
 # Changelog
 
+## 0.17.0 (2026-12-06)
+
+Lifetimes that stay right at high count rates, and random starts for
+fits whose likelihood has several minima. Results of earlier versions
+are unchanged unless the new options are used.
+
+### Added
+
+- `fit_lifetime(..., n_cycles=N)` and `expected_decay(..., n_cycles=N)`:
+  the pile-up of independent photons in a TCSPC histogram, when at
+  most the first photon of each laser period is timed (the detector or
+  card stays dead for the rest of the period). With N the number of
+  periods, the expected counts are N e^(-Lam_i) (1 - e^(-lam_i)), lam_i
+  the photons per period in bin i before the loss and Lam_i the sum
+  over the bins before it (the law behind the correction of Coates,
+  1968). The fit takes the counts as Poisson with mean lam_i times the
+  periods still at risk at the middle of the bin, which agrees with the
+  exact binomial law to second order and keeps the areas and the
+  background linear, so they are still solved exactly. The fitted areas
+  are the photons before the loss. At 1.5 photons per period (example
+  27) the fit without it gives 1.6 ns for a 3.0 ns lifetime and is
+  rejected (p 1.6e-194); with it, 2.98 ns [2.94, 3.02] and p 0.60.
+  For independent photons only (an ensemble, laser light): a single
+  emitter gives at most one photon per pulse and needs no correction.
+- `fit_model(..., n_random=k, seed=s)`: k seeded random starts besides
+  the default ones (each free parameter log-uniform from 1000 times
+  below to 1000 times above the default starts, the dip depth uniform
+  in [0.05, 0.95]); the best fit is kept, and the result gets
+  `n_starts`, `deviances` (where every start ended) and `n_at_best`.
+  On the three-level fit of example 10, 200 random starts reach
+  deviance 313.41 (g2(0) 0.68) where the default starts end at 345.74
+  (example 28); on a model that fits, the starts agree. Warnings from
+  the far-off parameters that random starts reach (where the model
+  returns its 1e300 sentinel) are silenced.
+- Examples 27 and 28; 6 new tests (280 in all).
+
+### Changed
+
+- The limits now say what random starts and `n_cycles` do and do not
+  cover (`docs/limits.md`).
+
 ## 0.16.1 (2026-12-03)
 
 Documentation only: no code, results or printed output changed.

@@ -40,7 +40,8 @@ time stamps, or a PicoQuant PTU file) and answers:
   saturate?
 - How long does the emitter stay excited (its lifetime), from the
   photons' delays after the pulses of a pulsed laser, with a Gaussian
-  or a measured detector response?
+  or a measured detector response, and at count rates high enough
+  that the card misses photons (pile-up)?
 
 The analysis core needs only NumPy and SciPy. An optional
 machine-learning layer (PyTorch) holds the neural estimators and the
@@ -146,7 +147,7 @@ More in [the examples](https://github.com/TaN-MM-Org/sparq-triage/blob/main/docs
 
 ## Where to read on
 
-- [Examples](https://github.com/TaN-MM-Org/sparq-triage/blob/main/docs/examples.md): 26 short examples, each with the output it prints.
+- [Examples](https://github.com/TaN-MM-Org/sparq-triage/blob/main/docs/examples.md): 28 short examples, each with the output it prints.
 - [Tutorials](https://github.com/TaN-MM-Org/sparq-triage/blob/main/docs/tutorials.md): complete analyses, from data to a result with error bars.
 - [Words, units and conventions](https://github.com/TaN-MM-Org/sparq-triage/blob/main/docs/guide.md): the terms used here, explained in plain words, and every unit and sign convention.
 - [What is in the package](https://github.com/TaN-MM-Org/sparq-triage/blob/main/docs/reference.md): every function, grouped by task.
