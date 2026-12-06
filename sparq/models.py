@@ -220,7 +220,8 @@ def _poisson_deviance(h, mu):
 def fit_model(hist, T_s: float, r_hat: float,
               cfg: HBTConfig | None = None, model: str = "three_level",
               starts=None, fixed=None, c0_prior=None,
-              n_shoulders: int = 1, level: float | None = None) -> dict:
+              n_shoulders: int = 1, level: float | None = None,
+              n_random: int = 0, seed=0) -> dict:
     """Fit a dip model to a histogram on the grid `cfg` by the exact
     Poisson likelihood.
 
@@ -251,6 +252,22 @@ def fit_model(hist, T_s: float, r_hat: float,
         finds a lower NLL than the fit (the local search had stopped
         short), the ends are measured from that lower value and
         `profile_improved` is True.
+
+    n_random, seed : (new in 0.17.0) also start from this many seeded
+        random points: each free parameter log-uniform from 1000 times
+        below the smallest to 1000 times above the largest value it
+        takes in the starts (within the fit bounds), the dip depth
+        uniform in [0.05, 0.95] and the flat level at its estimate. The
+        best fit over all starts is kept, and the result gets `n_starts`,
+        `deviances` (the sorted end deviance of every start, to see how
+        many minima there are) and `n_at_best` (how many starts ended
+        within 0.1 of the best deviance; 1 means the best was found
+        once and more starts may find better). The default 0 keeps the
+        fit of earlier versions. On README example 10's rejected
+        three-level fit the default ends at deviance 345.74 (348.81
+        with SciPy 1.10); n_random=200 reached 313.41 for each of the
+        seeds 0 to 4 (3 to 5 of 206 starts each), n_random=60 for 2 of
+        the seeds 0 to 2. On a model that fits, the starts agree.
 
     All free model parameters are positive and fitted on a log scale;
     rho2 lies in [0, 1] and c0 in [1e-3, 1e3]. The fit is a local
@@ -376,14 +393,41 @@ def fit_model(hist, T_s: float, r_hat: float,
                         1e-3, 1e3)) if h.sum() > 0 else 1.0
     bounds = [(0.0, 1.0), (np.log(1e-3), np.log(1e3))] + \
         [(np.log(1e-6), np.log(1e6))] * len(free)
-    best = None
+    if isinstance(n_random, bool) or not isinstance(
+            n_random, (int, np.integer)) or n_random < 0:
+        raise ValueError(f"n_random must be a whole number >= 0; got "
+                         f"{n_random!r}")
+    x0s = []
     for st in starts:
         for r0 in (0.9, 0.5):
-            x0 = [r0, np.log(c0g)] + [np.log(max(float(st[n]), 1e-6))
-                                      for n in free]
+            x0s.append([r0, np.log(c0g)] + [np.log(max(float(st[n]), 1e-6))
+                                            for n in free])
+    if n_random:
+        rng = np.random.default_rng(seed)
+        lo = {n: np.log(max(min(float(st[n]) for st in starts), 1e-6))
+              - np.log(1000.0) for n in free}
+        hi = {n: np.log(max(float(st[n]) for st in starts))
+              + np.log(1000.0) for n in free}
+        for _ in range(int(n_random)):
+            x0s.append([float(rng.uniform(0.05, 0.95)), np.log(c0g)]
+                       + [float(np.clip(rng.uniform(lo[n], hi[n]),
+                                        np.log(1e-6), np.log(1e6)))
+                          for n in free])
+    best = None
+    ends = []
+    for i, x0 in enumerate(x0s):
+        if i < 2 * len(starts):
             res = minimize(nll, x0, method="L-BFGS-B", bounds=bounds)
-            if np.isfinite(res.fun) and (best is None or res.fun < best.fun):
-                best = res
+        else:
+            # random starts reach far-off parameters where the model
+            # overflows or divides by zero; nll then returns 1e300, so
+            # the warnings say nothing
+            with np.errstate(all="ignore"):
+                res = minimize(nll, x0, method="L-BFGS-B", bounds=bounds)
+        if np.isfinite(res.fun) and res.fun < 1e299:
+            ends.append(float(res.fun))
+        if np.isfinite(res.fun) and (best is None or res.fun < best.fun):
+            best = res
     ok = best is not None and best.fun < 1e299
     if not ok:
         return dict(model=model, ok=False)
@@ -403,6 +447,12 @@ def fit_model(hist, T_s: float, r_hat: float,
                                        model=model, fixed=fixed,
                                        c0_prior=c0_prior,
                                        n_shoulders=n_shoulders))
+    if n_random:
+        out["n_starts"] = len(x0s)
+        out["deviances"] = sorted(2.0 * (e - best.fun) + dev
+                                  for e in ends)
+        out["n_at_best"] = int(sum(d < dev + 0.1
+                                   for d in out["deviances"]))
     if level is not None:
         lo, hi, improved = _profile_interval(nll, x, float(best.fun),
                                              bounds[1:], level)

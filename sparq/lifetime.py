@@ -68,8 +68,38 @@ pulses (1e-12), and against the Gaussian model of 0.14.0 for a finely
 binned Gaussian response (the difference falls with the square of the
 bin width).
 
-What the model leaves out: the distortions of high count rates (more
-than one photon per laser period, detector dead time) and, with a
+Pile-up (new in 0.17.0). A TCSPC card times at most one photon per
+laser period when the detector or the electronics stay dead for the
+rest of the period after a detection: photons that arrive later in a
+period are lost whenever an earlier one was timed, which skews the
+histogram toward short delays and makes lifetimes look too short.
+When the photons are independent of one another (a Poisson process
+within each period: many emitters, an ensemble, laser or thermal
+light), the loss is exact to model. Of N periods, R_i = N - sum_{j<i}
+n_j are still waiting for their first photon when bin i begins, and
+each of them times a photon in bin i with probability 1 - e^(-lam_i),
+lam_i the mean photons per period in the bin without the loss. So
+
+    E[n_i] = N e^(-Lam_i) (1 - e^(-lam_i)),   Lam_i = sum_{j<i} lam_j
+
+(`expected_decay(n_cycles=N)`), and given the counts before it, n_i is
+binomial with R_i trials (the correction of P. B. Coates, J. Phys. E
+1, 878 (1968)). `fit_lifetime(n_cycles=N)` fits the counts as Poisson
+with mean lam_i (R_i - n_i / 2): the number of periods at risk times
+the rate, the at-risk number taken at the middle of the bin, which
+agrees with the binomial law to second order in lam_i (so the model
+stays linear in the areas and the background, and is still solved
+exactly). The tests check the fit against simulated periods with up
+to 2 photons per period on average, where the uncorrected fit is off
+by more than a factor of two. This does not hold for a single
+emitter, which gives at most one photon per pulse: its histogram has
+no pile-up from its own photons, and such data should be fitted
+without `n_cycles`.
+
+What the model leaves out: the distortions of high count rates other
+than the pile-up of independent photons (a dead time shorter than the
+rest of the period, which lets a second photon of the same period be
+timed; the at-most-one photon of a single emitter) and, with a
 measured response, its own counting noise and its shape within a bin.
 The fit's p-value shows when the model does not describe the data.
 """
@@ -398,7 +428,8 @@ def _check_t_rep(t_rep):
 
 def expected_decay(delay, area, tau, t0: float, sigma_irf: float = 0.0,
                    t_rep: float | None = None,
-                   background: float = 0.0, irf=None) -> np.ndarray:
+                   background: float = 0.0, irf=None,
+                   n_cycles: float | None = None) -> np.ndarray:
     """Mean counts per bin of a TCSPC decay histogram (new in 0.14.0).
 
     delay : bin centers in ns (strictly increasing or decreasing; the bin
@@ -422,6 +453,13 @@ def expected_decay(delay, area, tau, t0: float, sigma_irf: float = 0.0,
         spread evenly over the bin, and each bin's share of the decay is
         then a closed form (see `fit_lifetime`). The bins must have equal
         widths.
+    n_cycles : (new in 0.17.0) the number of laser periods N, for the
+        pile-up of independent photons when at most the first photon of
+        each period is timed (module docstring): the means above are
+        then the photons that arrive, and the counts returned are
+        N e^(-Lam_i) (1 - e^(-lam_i)), lam_i = mean_i / N. The bins
+        must start at the beginning of the period (the laser pulse,
+        as in the `dtime` of T3 records).
 
     Returns the mean counts of each bin (in the order of `delay`).
     """
@@ -444,6 +482,7 @@ def expected_decay(delay, area, tau, t0: float, sigma_irf: float = 0.0,
     if not (np.isfinite(bg) and bg >= 0.0):
         raise ValueError("background must be finite and >= 0")
     T = _check_t_rep(t_rep)
+    N = _check_cycles(n_cycles)
     edges = _edges_from_centers(d)
     mu = bg * np.diff(edges)
     if irf is not None:
@@ -454,16 +493,32 @@ def expected_decay(delay, area, tau, t0: float, sigma_irf: float = 0.0,
         w = _uniform_width(edges)
         for a, ta in zip(A, taus):
             mu = mu + a * _irf_shares(w, q, t0, float(ta), T)
-        return mu[::-1] if flipped else mu
-    for a, ta in zip(A, taus):
-        mu = mu + a * _shares(edges, t0, float(ta), s, T)
+    else:
+        for a, ta in zip(A, taus):
+            mu = mu + a * _shares(edges, t0, float(ta), s, T)
+    if N is not None:
+        lam = mu / N
+        before = np.concatenate([[0.0], np.cumsum(lam)[:-1]])
+        mu = N * np.exp(-before) * -np.expm1(-lam)
     return mu[::-1] if flipped else mu
+
+
+def _check_cycles(n_cycles):
+    if n_cycles is None:
+        return None
+    if isinstance(n_cycles, bool):
+        raise ValueError("n_cycles must be a number of laser periods")
+    N = float(n_cycles)
+    if not (np.isfinite(N) and N > 0):
+        raise ValueError("n_cycles must be finite and positive")
+    return N
 
 
 def fit_lifetime(delay, counts, t_rep: float | None = None,
                  n_components: int = 1, sigma_irf: float | None = None,
                  t0: float | None = None, level: float = 0.95,
-                 interval: bool = True, irf=None) -> dict:
+                 interval: bool = True, irf=None,
+                 n_cycles: float | None = None) -> dict:
     """Fit the decay of a TCSPC histogram: lifetime(s) with
     profile-likelihood intervals (new in 0.14.0).
 
@@ -504,6 +559,15 @@ def fit_lifetime(delay, counts, t_rep: float | None = None,
         is returned as NaN. The response's own counting noise is not
         included in the intervals: record it with many more counts than
         the decay.
+    n_cycles : (new in 0.17.0) the number of laser periods N of the
+        measurement (the sync count; acquisition time over period),
+        to correct the pile-up of independent photons when at most the
+        first photon of each period is timed (module docstring). The
+        bins must start at the laser pulse and hold every timed photon
+        of the period up to their end. The fitted areas and background
+        are then the photons that arrived, before the loss; `mu` stays
+        the counts expected in the histogram. Not for a single emitter
+        (at most one photon per pulse, no pile-up of its own photons).
 
     The search starts from a scan of lifetimes between the bin width
     and the record length (or the period, if longer) and is local from
@@ -539,7 +603,8 @@ def fit_lifetime(delay, counts, t_rep: float | None = None,
     n_components other than 1 or 2 and a level outside (0, 1); with
     `irf` (from 0.15.0) also a response of another length, with negative
     or non-finite counts or none, `sigma_irf` given as well, and bins of
-    unequal width.
+    unequal width; with `n_cycles` (from 0.17.0) a number that is not
+    finite and positive or not above the total counts.
     """
     from scipy.optimize import brentq, minimize
     from scipy.stats import chi2
@@ -568,6 +633,15 @@ def fit_lifetime(delay, counts, t_rep: float | None = None,
         if not np.isfinite(t0_fix):
             raise ValueError("t0 must be finite (ns)")
     nc = int(n_components)
+    N = _check_cycles(n_cycles)
+    if N is not None:
+        if N <= h.sum():
+            raise ValueError("n_cycles must exceed the total counts (at "
+                             "most one photon is timed per period)")
+        # periods still at risk at the middle of each bin, over N
+        expo = (N - (np.cumsum(h) - h) - 0.5 * h) / N
+    else:
+        expo = None
     edges = _edges_from_centers(d)
     width = np.diff(edges)
     span = float(edges[-1] - edges[0])
@@ -630,7 +704,8 @@ def fit_lifetime(delay, counts, t_rep: float | None = None,
         else:
             cols = [_shares(edges, c, ta, s, T) for ta in taus]
         cols.append(width.copy())
-        return np.column_stack(cols)
+        X = np.column_stack(cols)
+        return X if expo is None else X * expo[:, None]
 
     pos = h > 0
     state = {"beta": None}
