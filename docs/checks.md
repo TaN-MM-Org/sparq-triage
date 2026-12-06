@@ -1,6 +1,6 @@
 # How the results are checked
 
-274 automated tests run on every push to `main` and every pull
+280 automated tests run on every push to `main` and every pull
 request. In CI they run on Python 3.10, 3.11, 3.12, 3.13 and 3.14 with
 CPU PyTorch; once more on Python 3.14 without PyTorch, where the
 machine-learning test files are skipped; and once more on Python 3.10
@@ -385,6 +385,34 @@ speed and the fixes** (new in 0.16.0)
   its count, and `g2_three_level` takes an array of shelving times
   (each entry equal to the scalar result).
 
+**Random starts and TCSPC pile-up** (new in 0.17.0)
+
+- `expected_decay(n_cycles=...)` against a brute-force simulation of
+  200 000 laser periods, each with Poisson numbers of decay and
+  background photons of which only the first is timed: at 0.5 and 2
+  photons per period on average the histogram passes a chi-square test
+  (p > 0.001), and the expected counts add up to the share of periods
+  with a photon, 1 - e^(-m), to 1e-6. With 1e12 periods it equals the
+  model without pile-up to 1e-7.
+- `fit_lifetime(n_cycles=...)` on such a simulation at 2 photons per
+  period (true lifetime 5 ns): its 95 % interval holds 5 ns, its
+  p-value is above 0.001 and its area is 2 photons per period within
+  2.5 %, while the fit without `n_cycles` gives less than 3.5 ns and a
+  p-value below 1e-6; a reversed delay axis gives the same lifetime to
+  1e-5. Done once outside the test suite, over 900 histograms drawn
+  from the exact law (multinomial over the first-photon bins) at 1
+  photon per period, the 95 % intervals held the true lifetime in 842
+  (93.6 %); the fit without pile-up on Poisson counts of the same size
+  held it in 567 of 600 (94.5 %).
+- `fit_model(n_random=...)`: on a model that fits (the coherent fit of
+  example 10) the random starts end at the default fit (deviance within
+  1e-4); on the three-level fit of example 10, 200 seeded random starts
+  reach deviance below 313.6 with g2(0) within 0.01 of 0.68, where the
+  default starts end above 340, and the same seed gives the same fit.
+  Done once outside the test suite: with seeds 0 to 4 and 200 random
+  starts each, every run reached 313.41 (3 to 5 of 206 starts each);
+  with 60 random starts, 2 of 3 seeds did.
+
 **Machine learning**
 
 - An untrained convolutional or spiking network has a balanced
@@ -414,7 +442,7 @@ figures of the manuscript, and `load_fisequr` on the real data set.
 
 ## Corrections in earlier versions
 
-**0.16.0 (this release) corrects these.**
+**0.16.0 corrects these.**
 
 - **Inputs that gave silent nonsense.** Up to 0.15.0 these were taken
   as given: `HBTConfig(tau_max=-60.5)` gave bins of negative width and

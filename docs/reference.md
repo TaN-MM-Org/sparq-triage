@@ -30,7 +30,8 @@ example) gives its inputs, units and conventions.
   `exp_conv_gauss_complex`: other dip shapes and their p-values
   (example 10); `goodness_of_fit` gives a p-value by simulation, and
   `fit_model(level=...)` a profile-likelihood interval for g2(0)
-  under any of the models.
+  under any of the models, and `fit_model(n_random=...)` adds seeded
+  random starts for a likelihood with several minima (example 28).
 - `SPRTCertifier`: sequential test between two emitter models
   (example 5). `WindowSPRT`: sequential test with no emitter model
   (example 13).
@@ -61,7 +62,9 @@ example) gives its inputs, units and conventions.
 - `fit_lifetime`, `expected_decay`: the excited-state lifetime (one or
   two) from a TCSPC decay histogram, with intervals, and the model's
   mean counts, with a Gaussian instrument response (example 23 and the
-  third tutorial) or a measured one (`irf`, example 24).
+  third tutorial) or a measured one (`irf`, example 24), and with
+  `n_cycles` the pile-up of independent photons at high count rates
+  (example 27).
 - `load_timetags_csv`, `save_timetags_csv`, `correlate`,
   `correlate_start_stop`, `normalize_g2`: time tags to g2
   (example 7). `read_ptu`, `load_ptu_timetags`, `save_ptu_t2`:

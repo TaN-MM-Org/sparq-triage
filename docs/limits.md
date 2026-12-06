@@ -225,16 +225,18 @@ gave a wrong answer without a word, a few an unrelated error (the
   Its interval is that of the three-level model within the search
   ranges; when a nuisance parameter ends on a range limit (a warning
   says so), check the interval with a wider range, as in example 3.
-- `fit_model` is a local search. When a model fits badly its
-  likelihood has several minima, and which one the search ends in
-  depends on the SciPy version (example 10: deviance 345.74 with SciPy
-  1.18, 348.81 with SciPy 1.10). Neither is the best: from 60 random
-  starts the three-level fit of example 10 reached a deviance of 313.40
-  with g2(0) = 0.68 (the two lifetimes nearly equal, a = 436). The
-  p-value is then too small, which does not change a clear rejection,
-  and the g2(0) of a rejected model means nothing. Its interval for
-  g2(0) (`level`) belongs to the chosen model, and it is followed
-  outward from the best fit by local searches too.
+- `fit_model` searches locally from its default starts. When a model
+  fits badly its likelihood has several minima, and which one the
+  search ends in depends on the SciPy version (example 10: deviance
+  345.74 with SciPy 1.18, 348.81 with SciPy 1.10), and neither is the
+  best (313.41). `n_random` (new in 0.17.0) adds seeded random starts
+  and found that minimum in each of 5 seeds with 200 starts (example
+  28), but random starts make finding the best minimum likely, not
+  certain: there only 3 to 5 of 206 starts got there, and `n_at_best`
+  reports how many did. The g2(0) of a rejected model means nothing,
+  whichever minimum it comes from. The interval for g2(0) (`level`)
+  belongs to the chosen model, and it is followed outward from the
+  best fit by local searches too.
 - `check_stationarity` uses the chi-square law of its statistics, which
   needs at least about 5 expected counts per cell; it refuses smaller
   counts instead of guessing. With `method="monte_carlo"` it needs no
@@ -269,12 +271,14 @@ gave a wrong answer without a word, a few an unrelated error (the
   counts spread evenly within each bin (fine when the bins are narrow
   compared with it), and its own counting noise is not in the
   intervals (record it with many more counts than the decay). High
-  count rates (more than one photon per laser
-  period now and then, detector dead time) distort a TCSPC histogram;
-  this is not modeled, because the correction depends on the number of
-  photons per pulse (a single emitter gives at most one, many
-  emitters together close to a Poisson number) and on the detector's
-  dead time, which the histogram does not give. A decay much longer
+  count rates distort a TCSPC histogram. `n_cycles` (new in 0.17.0)
+  models the pile-up of independent photons (many emitters, an
+  ensemble, laser light) when at most the first photon of each period
+  is timed, which needs the number of periods and bins that start at
+  the laser pulse (example 27). Not modeled: a dead time shorter than
+  the rest of the period, which lets a second photon of a period be
+  timed, and the photons of a single emitter, which gives at most one
+  per pulse (so its own photons do not pile up). A decay much longer
   than the period looks flat
   and is taken for background, and one much shorter than the jitter
   cannot be told apart from it: the interval is then open on that side

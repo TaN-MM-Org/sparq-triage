@@ -1,15 +1,17 @@
 # Examples
 
 Each example below runs as written, and the output shown is what it
-printed with sparq-triage 0.16.0 (Python 3.13, NumPy 2.5.3, SciPy
-1.18.1). All emitter numbers are illustrative values, not
+printed with sparq-triage 0.16.0 (examples 27 and 28: 0.17.0;
+Python 3.13, NumPy 2.5.3, SciPy 1.18.1). All emitter numbers are illustrative values, not
 measurements. The data are simulated with a fixed random seed, so you
 get the same output. With other NumPy or SciPy versions some printed
 numbers can differ a little: in example 11, whose sampler follows the
 fit it starts from, in the p-value of the rejected fit of example
 10 (1.1e-10 with SciPy 1.10), whose optimizer stops at a different
-point, and in the simulated window p-value of example 26 (0.0025 with
-NumPy 1.24), whose random draws differ.
+point, in the simulated window p-value of example 26 (0.0025 with
+NumPy 1.24), whose random draws differ, and in the three-level line of
+example 28 (with SciPy 1.10: default deviance 348.81, g2(0) 0.689 with
+2 starts at the best).
 
 ## 1. Analyze a measured histogram
 
@@ -1156,3 +1158,104 @@ the test does not always see it: in 40 runs of this kind (done once
 outside the test suite, 1000 simulated series each) 23 were called
 inconsistent, while the chi-square law refused all 40. The counts must
 be whole numbers.
+
+## 27. Lifetime at high count rates (pile-up)
+
+```python
+import numpy as np
+from sparq import fit_lifetime
+
+# Illustrative: a bright ensemble (many emitters, so its photons are
+# independent) with a 3.0 ns lifetime, at 80 MHz (12.5 ns period) and on
+# average 1.5 photons per period at the detector. The card times only
+# the first photon of each period.
+rng = np.random.default_rng(27)
+n = 200_000                                   # laser periods (the sync count)
+k = rng.poisson(1.5, n)                       # photons in each period
+t = (1.0 + rng.exponential(3.0, k.sum()) + rng.normal(0.0, 0.1, k.sum())) % 12.5
+period = np.repeat(np.arange(n), k)
+order = np.lexsort((t, period))
+first = np.r_[True, period[order][1:] != period[order][:-1]]
+counts, edges = np.histogram(t[order][first], bins=250, range=(0.0, 12.5))
+delay = 0.5 * (edges[1:] + edges[:-1])
+
+plain = fit_lifetime(delay, counts, t_rep=12.5)
+fit = fit_lifetime(delay, counts, t_rep=12.5, n_cycles=n)
+print(f"{counts.sum()} photons timed in {n} periods")
+print(f"without n_cycles: lifetime {plain['tau'][0]:.3f} ns, p-value {plain['p_value']:.1e}")
+print(f"with n_cycles:    lifetime {fit['tau'][0]:.3f} ns, 95 % interval "
+      f"[{fit['tau_lo'][0]:.3f}, {fit['tau_hi'][0]:.3f}], p-value {fit['p_value']:.2f}")
+print(f"photons per period before the loss: {fit['area'][0] / n:.3f}")
+```
+
+```
+155697 photons timed in 200000 periods
+without n_cycles: lifetime 1.604 ns, p-value 1.6e-194
+with n_cycles:    lifetime 2.981 ns, 95 % interval [2.944, 3.018], p-value 0.60
+photons per period before the loss: 1.500
+```
+
+A TCSPC card that times at most one photon per laser period (because
+the detector or the card stays dead for the rest of the period) loses
+every photon that arrives after an earlier one in the same period. The
+early delays are then over-represented and the lifetime comes out too
+short: here 1.6 ns for a true 3.0 ns, and the p-value rejects the fit.
+With `n_cycles`, the number of laser periods of the measurement (the
+sync count, or the acquisition time over the period), `fit_lifetime`
+models the loss (new in 0.17.0): of the periods still waiting for
+their first photon when a bin begins, each times a photon in it with
+the probability that at least one arrives, so the counts are fitted
+with the number of periods at risk in each bin. The lifetime then
+comes out right, the fit passes, and the area is the photons per
+period before the loss (1.5, as simulated). `expected_decay` takes
+`n_cycles` too and returns the counts expected after the loss. This
+holds for independent photons, as here (an ensemble of many emitters,
+or laser light). A single emitter gives at most one photon per pulse,
+so its own photons do not pile up: fit its decay without `n_cycles`.
+The bins must start at the laser pulse, as the `dtime` of T3 records
+do.
+
+## 28. Random starts for a likelihood with several minima
+
+```python
+import numpy as np
+from sparq import HBTConfig, g2_model, fit_model
+
+# The data of example 10
+cfg = HBTConfig(tau_max=10.05, n_bins=201, sigma_irf=0.05)
+truth = dict(omega=3.0, gamma=1.4, gamma_deph=0.1, delta=0.0)
+nodes, weights = cfg.bin_nodes()
+T, rate = 120.0, 2e5
+flat = (rate / 2) ** 2 * cfg.bin_width * 1e-9 * T
+mean = flat * (g2_model(nodes, "coherent", truth, cfg.sigma_irf, rho2=0.9)
+               @ weights)
+counts = np.random.default_rng(0).poisson(mean)
+
+for model, fixed in (("three_level", None), ("coherent", dict(delta=0.0))):
+    one = fit_model(counts, T, rate, cfg, model, fixed=fixed, c0_prior=(1.0, 0.01))
+    many = fit_model(counts, T, rate, cfg, model, fixed=fixed, c0_prior=(1.0, 0.01),
+                     n_random=200, seed=0)
+    print(f"{model:12s} default: deviance {one['deviance']:.2f}, g2(0) {one['g2_0']:.3f}; "
+          f"{many['n_starts']} starts: deviance {many['deviance']:.2f}, "
+          f"g2(0) {many['g2_0']:.3f}, {many['n_at_best']} starts at the best")
+```
+
+```
+three_level  default: deviance 345.74, g2(0) 0.000; 206 starts: deviance 313.41, g2(0) 0.684, 4 starts at the best
+coherent     default: deviance 200.48, g2(0) 0.110; 206 starts: deviance 200.48, g2(0) 0.110, 107 starts at the best
+```
+
+`fit_model` searches locally from a few default starts. When a model
+describes the data, its likelihood has one clear minimum and the
+default starts find it; here more than half of 206 starts end at the
+coherent fit of example 10. When a model fits badly, the likelihood can
+have several minima, and the default starts can miss the best: for the
+three-level model they end at deviance 345.74 (348.81 with SciPy 1.10),
+while 200 seeded random starts (`n_random`, new in 0.17.0; `seed` picks
+them) reach 313.41, where the two lifetimes are nearly equal and g2(0)
+is about 0.68 (0.683 to 0.689 with other NumPy and SciPy versions). Only
+a few starts get there, which `n_at_best` reports; `deviances` lists
+where every start ended. Both three-level fits are rejected by their
+p-values, so neither g2(0) means anything: random starts help judge a
+model by its best fit; they do not make it fit. Each random start
+costs a local search, so this example takes about two minutes.
